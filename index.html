@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Цели 2027</title>
+<meta name="claude:search" content="Трекер целей на год в виде квадрата 3 на 3, как мандаларт: в центре год, вокруг 8 сфер жизни. В каждой сфере свои цифры, прогресс к цели и графики по неделям. Похоже на личный дашборд или мини-приложение для Телеграма.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f7f1ea,#1b1215);--card:light-dark(#fffaf5,#261a1e);--ink:light-dark(#241417,#f3e8e4);
+--mut:light-dark(#76625e,#b8a39f);--line:light-dark(#e6d9cf,#3a2a2f);--acc:light-dark(#7a2234,#e88a9c);
+--accbg:#7a2234;--onacc:#fff;--good:light-dark(#2f6b3a,#8fd19a);--bad:light-dark(#9a3a1c,#f0a07f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:40px}
+.wrap{max-width:820px;margin:0 auto;padding:0 max(12px,3vw)}
+h1{font:600 clamp(40px,9vw,64px)/1 "Cormorant Garamond",Georgia,serif;margin:0;padding:24px 0 4px}
+button{font:inherit;cursor:pointer;border-radius:12px;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.main{background:var(--accbg);color:var(--onacc);border:0;font-weight:600;width:100%;margin:14px 0 6px;min-height:52px;font-size:17px}
+.note{font-size:13px;color:var(--mut);margin:4px 0 0}
+.mand{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px;aspect-ratio:1}
+.card{height:100%;display:flex;flex-direction:column;padding:9px;border-radius:14px;overflow:hidden;text-align:left;background:var(--card);border:1px solid var(--line)}
+.card h3{margin:0 0 4px;font:600 clamp(16px,4vw,22px)/1.05 "Cormorant Garamond",Georgia,serif}
+.card .v{font:600 clamp(20px,5.2vw,30px)/1.05 "Cormorant Garamond",Georgia,serif}
+.card .u{font-size:12px;color:var(--mut);line-height:1.2}
+.ln{display:flex;justify-content:space-between;gap:4px;font-size:clamp(11px,2.6vw,13px);line-height:1.35}
+.ln span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
+.ln b{font-weight:600;white-space:nowrap}
+.foot{margin-top:auto}
+.bar{height:5px;border-radius:3px;background:var(--line);margin:6px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.meta{font-size:12px;color:var(--mut);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.up{color:var(--good)}.dn{color:var(--bad)}
+.spark{display:block;width:100%;height:clamp(16px,5vw,30px);margin-top:4px}
+.empty{color:var(--mut);font-size:13px;margin-top:auto}
+.ctr{background:var(--accbg);color:var(--onacc);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px}
+.ctr b{font:600 clamp(30px,8vw,56px)/1 "Cormorant Garamond",Georgia,serif}
+.ctr span{font:italic 500 clamp(14px,3.4vw,20px)/1.15 "Cormorant Garamond",Georgia,serif;margin-top:4px}
+dialog{border:0;border-radius:20px;padding:0;background:var(--bg);color:var(--ink);width:min(560px,100vw - 20px);max-height:92vh}
+dialog::backdrop{background:#0008}
+.dlg{padding:18px}
+.dlg h2{font:600 30px/1.1 "Cormorant Garamond",Georgia,serif;margin:0 0 6px}
+.dlg h4{margin:14px 0 0;font:600 20px "Cormorant Garamond",Georgia,serif}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.row label{font-size:15px}.row label small{display:block;color:var(--mut);font-size:13px}
+input,select{font:16px Inter,sans-serif;width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.acts button{flex:1 1 auto}
+.ok{background:var(--accbg);color:var(--onacc);border:0;font-weight:600}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.chips button{min-height:38px;padding:0 12px;border-radius:19px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--accbg);color:var(--onacc);border-color:var(--accbg)}
+#chart{width:100%;height:220px;display:block;touch-action:pan-y}
+.tip{font-size:14px;min-height:22px;color:var(--mut);margin:4px 0}.tip b{color:var(--ink)}
+.list{margin:6px 0 0;padding:0;list-style:none;max-height:180px;overflow:auto}
+.list li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:2px 0}
+.list button{border:0;background:none;color:var(--mut);min-height:40px;padding:0 8px}
+.link{border:0;background:none;color:var(--mut);text-decoration:underline;padding:0 6px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 16px;display:flex;gap:10px;align-items:center;z-index:9}
+.toast button{background:none;border:0;color:inherit;text-decoration:underline;min-height:36px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Цели 2027</h1>
+<button class="main" id="addW">Внести цифры за неделю</button>
+<p class="note hide" id="demo">Сейчас тут пример, чтобы видно было, как выглядит. Внесешь первые свои цифры - пример исчезнет</p>
+<div class="mand" id="grid"></div>
+</div>
+
+<dialog id="dW"><form class="dlg" id="fW">
+  <h2>Цифры за неделю</h2>
+  <div class="row"><label for="wDate">Дата</label><input type="date" id="wDate" required></div>
+  <div id="wRows"></div>
+  <p class="note">Пустые поля не сохраняются</p>
+  <div class="acts"><button type="button" data-close>Отмена</button><button class="ok" type="submit">Сохранить</button></div>
+</form></dialog>
+
+<dialog id="dS"><div class="dlg">
+  <h2 id="sT"></h2>
+  <div class="chips" id="chips"></div>
+  <div id="mBox">
+    <div class="meta" id="mMeta"></div>
+    <svg id="chart" role="img" aria-label="График по неделям"></svg>
+    <div class="tip" id="tip"></div>
+    <ul class="list" id="mList"></ul>
+  </div>
+  <p class="note hide" id="sEmpty">В этой сфере пока нет цифр. Добавь, что хочешь отслеживать</p>
+  <div class="acts">
+    <button type="button" id="mEdit">Настроить цифру</button>
+    <button type="button" id="mAdd">+ цифра</button>
+    <button type="button" class="ok" data-close>Закрыть</button>
+  </div>
+  <div class="acts"><button type="button" class="link" id="sRen">Переименовать сферу</button></div>
+</div></dialog>
+
+<dialog id="dE"><form class="dlg" id="fE">
+  <h2 id="eT"></h2>
+  <div class="row"><label for="eName">Название</label><input id="eName" required maxlength="40"></div>
+  <div class="row"><label for="eUnit">Единица<small>₽, кг, ч, подписчики</small></label><input id="eUnit" maxlength="20"></div>
+  <div class="row"><label for="eTarget">Цель на конец года<small>можно оставить пустым</small></label><input id="eTarget" type="number" step="any" inputmode="decimal"></div>
+  <div class="row"><label for="eDir">Хорошо, когда</label><select id="eDir"><option value="up">растет</option><option value="down">снижается</option></select></div>
+  <div class="acts"><button type="button" id="eDel">Убрать</button><button type="button" data-close>Отмена</button><button class="ok" type="submit">Сохранить</button></div>
+</form></dialog>
+
+<dialog id="dR"><form class="dlg" id="fR">
+  <h2>Сфера</h2>
+  <div class="row"><label for="rName">Название</label><input id="rName" required maxlength="30"></div>
+  <div class="acts"><button type="button" data-close>Отмена</button><button class="ok" type="submit">Сохранить</button></div>
+</form></dialog>
+
+<div class="toast hide" id="toast"><span id="tMsg"></span><button type="button" id="tUndo">Вернуть</button></div>
+
+<script>
+{
+const TG = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData ? Telegram.WebApp : null;
+if (TG) { TG.ready(); TG.expand(); document.documentElement.dataset.theme = TG.colorScheme === 'dark' ? 'dark' : 'light'; }
+
+const SEED = null; // личные сферы и цели сюда не пишем: они приходят из ссылки кнопки (?s=...)
+
+const blank = () => ({v:2, spheres: Array.from({length:8},(_,i)=>({id:'s'+(i+1), name:'Сфера '+(i+1), metrics:[]}))});
+
+function fromParam(){
+  try{
+    const s=new URLSearchParams(location.search).get('s'); if(!s) return null;
+    const b=s.replace(/-/g,'+').replace(/_/g,'/'); const j=JSON.parse(decodeURIComponent(escape(atob(b))));
+    return j && Array.isArray(j.spheres) ? j : null;
+  }catch(e){ return null }
+}
+
+const store = {
+  get(keys){ return new Promise(res=>{
+    if (TG && TG.CloudStorage) TG.CloudStorage.getItems(keys,(e,v)=>res(e?{}:v||{}));
+    else { const o={}; for (const k of keys){ try{o[k]=localStorage.getItem('c27_'+k)||''}catch(e){o[k]=''} } res(o); }
+  })},
+  set(k,v){ return new Promise(res=>{
+    if (TG && TG.CloudStorage) TG.CloudStorage.setItem(k,v,()=>res());
+    else { try{localStorage.setItem('c27_'+k,v)}catch(e){} res(); }
+  })}
+};
+
+let cfg=null, E={}, demo=false, sph=null, cur=null, undo=null, editM=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ds(new Date());
+const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const nf=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
+const fmt=v=>v==null||isNaN(v)?'-':Math.abs(v)>=100000?nf.format(Math.round(v/1000))+' тыс':nf.format(v);
+const fdate=s=>pd(s).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
+const hasT=m=>m.target!=null&&m.target!=='';
+const allM=()=>cfg.spheres.flatMap(s=>s.metrics);
+
+function sample(m,k){ // пример для показа, не сохраняется
+  const t=hasT(m)?+m.target:null; let a,b;
+  if (t!=null && m.dir==='down'){ a=t===0?400000:t*1.2; b=t===0?-15000:-(a-t)/30; }
+  else if (t!=null){ a=t*0.35; b=t*0.02; }
+  else if (/подписч/.test(m.unit||'')){ a=[1800,900,1400][k%3]; b=a*0.05; }
+  else if (/^ч/.test(m.unit||'')){ a=6.2; b=0.08; }
+  else { a=1; b=0.12; }
+  const dec=/^(ч|кг)/.test(m.unit||''), out=[], d=pd(today());
+  for (let i=9;i>=0;i--){ const x=new Date(d); x.setDate(d.getDate()-i*7); const v=a+b*(9-i)+Math.sin(i*1.7+k)*Math.abs(b)*0.6; out.push([ds(x), dec?Math.round(v*10)/10:Math.round(v)]); }
+  return out;
+}
+
+async function load(){
+  const r=await store.get(['cfg']);
+  try{ cfg=JSON.parse(r.cfg) }catch(e){ cfg=null }
+  if (!cfg || cfg.v!==2){ cfg = fromParam() || SEED || blank(); cfg.v=2; if (TG) await saveCfg(); }
+  const ms=allM(), v=await store.get(ms.map(m=>'e_'+m.id));
+  E={}; let any=false;
+  for (const m of ms){ try{E[m.id]=JSON.parse(v['e_'+m.id])||[]}catch(e){E[m.id]=[]} if (E[m.id].length) any=true; }
+  demo=!any && !TG;
+  if (demo) ms.forEach((m,k)=>E[m.id]=sample(m,k));
+  render();
+}
+const saveCfg=()=>store.set('cfg',JSON.stringify(cfg));
+const saveE=id=>store.set('e_'+id,JSON.stringify(E[id]));
+
+function st(m){
+  const a=(E[m.id]||[]).slice().sort((x,y)=>x[0]<y[0]?-1:1);
+  if (!a.length) return {a,last:null,prev:null,pct:null};
+  const last=a[a.length-1][1], prev=a.length>1?a[a.length-2][1]:null, s0=a[0][1];
+  let pct=null; if (hasT(m)) pct = s0===+m.target ? 1 : Math.max(0,Math.min(1,(last-s0)/(+m.target-s0)));
+  return {a,last,prev,pct};
+}
+function chg(m,s){
+  if (s.prev==null) return '';
+  const d=s.last-s.prev; if (!d) return '=';
+  const good=(d>0)===(m.dir==='up');
+  return `<span class="${good?'up':'dn'}">${d>0?'▲':'▼'}${fmt(Math.abs(d))}</span>`;
+}
+function spark(a){
+  if (a.length<2) return '';
+  const vs=a.map(x=>x[1]),lo=Math.min(...vs),hi=Math.max(...vs),r=hi-lo||1;
+  const p=a.map((x,i)=>(i/(a.length-1)*100).toFixed(1)+','+(28-(x[1]-lo)/r*24).toFixed(1)).join(' ');
+  return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${p}" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+function card(s){
+  const ms=s.metrics;
+  let body='';
+  if (!ms.length) body='<div class="empty">+ добавить цифру</div>';
+  else if (ms.length===1){
+    const m=ms[0], x=st(m);
+    body=`<div class="v">${fmt(x.last)}</div><div class="u">${esc(m.unit||'')}</div><div class="foot">
+      ${x.pct!=null?`<div class="bar"><i style="width:${Math.round(x.pct*100)}%"></i></div>`:''}
+      <div class="meta"><span>${hasT(m)?'цель '+fmt(+m.target)+(x.pct!=null?' · '+Math.round(x.pct*100)+'%':''):''}</span>${chg(m,x)}</div>${spark(x.a)}</div>`;
+  } else {
+    body=ms.slice(0,4).map(m=>{const x=st(m);return `<div class="ln"><span>${esc(m.name)}</span><b>${fmt(x.last)} ${chg(m,x)}</b></div>`}).join('')
+      +(ms.length>4?`<div class="u">и еще ${ms.length-4}</div>`:'');
+    const ps=ms.map(m=>st(m).pct).filter(p=>p!=null);
+    if (ps.length) body+=`<div class="foot"><div class="bar"><i style="width:${Math.round(ps.reduce((a,b)=>a+b,0)/ps.length*100)}%"></i></div></div>`;
+  }
+  return `<button class="card" data-s="${esc(s.id)}"><h3>${esc(s.name)}</h3>${body}</button>`;
+}
+function render(){
+  $('demo').classList.toggle('hide',!demo);
+  const c=cfg.spheres.slice(0,8).map(card);
+  c.splice(4,0,'<div class="ctr"><b>2027</b><span>мой лучший год</span></div>');
+  $('grid').innerHTML=c.join('');
+}
+
+// неделя
+$('addW').onclick=()=>{
+  $('wDate').value=today();
+  $('wRows').innerHTML=cfg.spheres.filter(s=>s.metrics.length).map(s=>`<h4 class="note" style="font:600 18px 'Cormorant Garamond',serif;color:var(--ink);margin:12px 0 0">${esc(s.name)}</h4>`+
+    s.metrics.map(m=>{const x=demo?{last:null}:st(m);return `<div class="row"><label for="w_${esc(m.id)}">${esc(m.name)}<small>${esc(m.unit||'')}${x.last!=null?' · было '+fmt(x.last):''}</small></label><input id="w_${esc(m.id)}" type="number" step="any" inputmode="decimal"></div>`}).join('')).join('')
+    || '<p class="note">Сначала добавь цифры в сферы - нажми на сферу</p>';
+  $('dW').showModal();
+};
+$('fW').onsubmit=async e=>{
+  e.preventDefault();
+  const d=$('wDate').value||today();
+  if (demo){ demo=false; for (const m of allM()) E[m.id]=[]; }
+  for (const m of allM()){
+    const el=$('w_'+m.id); if (!el) continue;
+    const raw=el.value.replace(',','.'); if (raw==='') continue; const v=+raw; if (isNaN(v)) continue;
+    E[m.id]=(E[m.id]||[]).filter(x=>x[0]!==d); E[m.id].push([d,v]); E[m.id].sort((x,y)=>x[0]<y[0]?-1:1);
+    await saveE(m.id);
+  }
+  $('dW').close(); render();
+};
+
+// сфера
+$('grid').onclick=e=>{const b=e.target.closest('.card'); if (b) openS(b.dataset.s)};
+function openS(id,mid){
+  sph=cfg.spheres.find(s=>s.id===id); if (!sph) return;
+  $('sT').textContent=sph.name;
+  cur=sph.metrics.find(m=>m.id===mid)||sph.metrics[0]||null;
+  $('chips').innerHTML=sph.metrics.length>1?sph.metrics.map(m=>`<button type="button" data-m="${esc(m.id)}" aria-pressed="${cur&&m.id===cur.id}">${esc(m.name)}</button>`).join(''):'';
+  $('mBox').classList.toggle('hide',!cur); $('sEmpty').classList.toggle('hide',!!cur); $('mEdit').classList.toggle('hide',!cur);
+  if (cur){
+    const x=st(cur);
+    $('mMeta').innerHTML=`<span>${esc(cur.name)}: ${fmt(x.last)} ${esc(cur.unit||'')}</span><span>${hasT(cur)?'цель '+fmt(+cur.target):'без цели'}</span>`;
+    $('mList').innerHTML=x.a.slice().reverse().map(p=>`<li><span>${fdate(p[0])}</span><b>${fmt(p[1])}</b>${demo?'':`<button type="button" data-d="${esc(p[0])}">Удалить</button>`}</li>`).join('')||'<li>Записей пока нет</li>';
+    $('tip').textContent='Проведи пальцем по графику';
+  }
+  if (!$('dS').open) $('dS').showModal();
+  draw();
+}
+$('chips').onclick=e=>{const b=e.target.closest('button[data-m]'); if (b) openS(sph.id,b.dataset.m)};
+$('mList').onclick=async e=>{
+  const b=e.target.closest('button[data-d]'); if (!b) return;
+  const id=cur.id, old=E[id].slice();
+  E[id]=E[id].filter(x=>x[0]!==b.dataset.d); await saveE(id); openS(sph.id,id); render();
+  toast('Запись удалена',async()=>{E[id]=old; await saveE(id); if ($('dS').open) openS(sph.id,id); render();});
+};
+
+const svg=$('chart');
+function draw(){
+  if (!cur||!$('dS').open) return;
+  const a=st(cur).a, W=svg.clientWidth||320, H=220, L=48, R=10, T=16, B=26;
+  if (!a.length){ svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--mut)" font-size="14">Внеси первые цифры</text>`; svg._a=null; return; }
+  const tg=hasT(cur)?+cur.target:null, vs=a.map(x=>x[1]).concat(tg!=null?[tg]:[]);
+  let lo=Math.min(...vs), hi=Math.max(...vs); if (lo===hi){lo-=1;hi+=1} const p=(hi-lo)*0.08; lo-=p; hi+=p;
+  const t0=pd(a[0][0]).getTime(), t1=Math.max(pd(a[a.length-1][0]).getTime(),t0+864e5);
+  const X=t=>L+(t-t0)/(t1-t0)*(W-L-R), Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  let g='';
+  for (let i=0;i<3;i++){const v=lo+(hi-lo)*(i+0.5)/3; g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="13" fill="var(--mut)">${fmt(v)}</text>`}
+  (a.length>1?[a[0],a[a.length-1]]:[a[0]]).forEach((x,i)=>{g+=`<text x="${X(pd(x[0]).getTime())}" y="${H-6}" text-anchor="${i?'end':'start'}" font-size="13" fill="var(--mut)">${fdate(x[0])}</text>`});
+  if (tg!=null) g+=`<line x1="${L}" x2="${W-R}" y1="${Y(tg)}" y2="${Y(tg)}" stroke="var(--mut)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${W-R}" y="${Y(tg)-6}" text-anchor="end" font-size="13" fill="var(--mut)">цель ${fmt(tg)}</text>`;
+  const pts=a.map(x=>X(pd(x[0]).getTime()).toFixed(1)+','+Y(x[1]).toFixed(1));
+  g+=`<polyline points="${pts.join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const lp=pts[pts.length-1].split(','); g+=`<circle cx="${lp[0]}" cy="${lp[1]}" r="4.5" fill="var(--acc)" stroke="var(--bg)" stroke-width="2"/><g id="hov"></g>`;
+  svg.innerHTML=g; Object.assign(svg,{_a:a,_X:X,_Y:Y,_H:H,_T:T,_B:B});
+}
+const ro=new ResizeObserver(draw); ro.observe(svg);
+svg.addEventListener('pointermove',e=>{
+  const a=svg._a; if (!a) return;
+  const x=e.clientX-svg.getBoundingClientRect().left;
+  let best=a[0],bd=1e9; for (const p of a){const d=Math.abs(svg._X(pd(p[0]).getTime())-x); if (d<bd){bd=d;best=p}}
+  const cx=svg._X(pd(best[0]).getTime()), cy=svg._Y(best[1]);
+  $('hov').innerHTML=`<line x1="${cx}" x2="${cx}" y1="${svg._T}" y2="${svg._H-svg._B}" stroke="var(--mut)"/><circle cx="${cx}" cy="${cy}" r="5" fill="var(--acc)" stroke="var(--bg)" stroke-width="2"/>`;
+  $('tip').innerHTML=`${fdate(best[0])}: <b>${fmt(best[1])} ${esc(cur.unit||'')}</b>`;
+});
+
+// цифра: настроить / добавить
+function openE(m){
+  editM=m; $('eT').textContent=m?'Настроить цифру':'Новая цифра · '+sph.name;
+  $('eName').value=m?m.name:''; $('eUnit').value=m?(m.unit||''):'';
+  $('eTarget').value=m&&hasT(m)?m.target:''; $('eDir').value=m?m.dir:'up';
+  $('eDel').classList.toggle('hide',!m); $('dE').showModal();
+}
+$('mEdit').onclick=()=>openE(cur);
+$('mAdd').onclick=()=>openE(null);
+$('fE').onsubmit=async e=>{
+  e.preventDefault();
+  const t=$('eTarget').value.replace(',','.');
+  const o={name:$('eName').value.trim(),unit:$('eUnit').value.trim(),target:t===''?null:+t,dir:$('eDir').value};
+  let id;
+  if (editM){ Object.assign(editM,o); id=editM.id; }
+  else { id='m'+Date.now().toString(36); sph.metrics.push({id,...o}); E[id]=demo?sample(o,3):[]; }
+  await saveCfg(); $('dE').close(); render(); openS(sph.id,id);
+};
+$('eDel').onclick=async()=>{
+  const i=sph.metrics.indexOf(editM); if (i<0) return;
+  const m=editM, s=sph; s.metrics.splice(i,1); await saveCfg(); $('dE').close(); render(); openS(s.id);
+  toast('Цифра убрана',async()=>{s.metrics.splice(i,0,m); await saveCfg(); render(); if ($('dS').open) openS(s.id,m.id);});
+};
+$('sRen').onclick=()=>{ $('rName').value=sph.name; $('dR').showModal(); };
+$('fR').onsubmit=async e=>{ e.preventDefault(); sph.name=$('rName').value.trim()||sph.name; await saveCfg(); $('dR').close(); $('sT').textContent=sph.name; render(); };
+
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+function toast(msg,fn){ $('tMsg').textContent=msg; $('toast').classList.remove('hide'); undo=fn; clearTimeout(toast.t); toast.t=setTimeout(()=>{$('toast').classList.add('hide');undo=null},6000); }
+$('tUndo').onclick=async()=>{ if (undo) await undo(); undo=null; $('toast').classList.add('hide'); };
+
+load();
+}
+</script>
+</body>
+</html>
