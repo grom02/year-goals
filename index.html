@@ -129,7 +129,8 @@ if (TG) { TG.ready(); TG.expand(); document.documentElement.dataset.theme = TG.c
 
 const SEED = null; // личные сферы и цели сюда не пишем: они приходят из ссылки кнопки (?s=...)
 const emptyCell = () => ({n:'',k:false,u:'',t:null,d:'up'});
-const blank = () => ({v:3, goal:'Мой лучший год', spheres:Array.from({length:8},(_,i)=>({name:'Сфера '+(i+1), cells:Array.from({length:8},emptyCell)}))});
+const SPH=['Деньги','Реализация','Здоровье и красота','Развитие','Личная жизнь','Отдых и ресурс','Окружение','Я сама'];
+const blank = () => ({v:3, goal:'Мой лучший год', spheres:SPH.map(n=>({name:n, cells:Array.from({length:8},emptyCell)}))});
 function norm(c){ // приводим к 8 сферам по 8 кубиков
   c.v=3; c.goal=c.goal||'Мой лучший год'; c.spheres=(c.spheres||[]).slice(0,8);
   while (c.spheres.length<8) c.spheres.push({name:'Сфера '+(c.spheres.length+1),cells:[]});
