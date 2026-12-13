@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Цели 2027</title>
-<meta name="claude:search" content="Мандаларт целей на год: квадрат 3 на 3 с целью в центре и 8 сферами вокруг, каждая сфера раскрывается в свои 9 клеток, есть вся карта 9 на 9. В клетке может быть привычка или цифра с графиком по неделям. Похоже на карту целей Отани или мини-приложение для Телеграма.">
+<meta name="claude:search" content="Мандаларт целей на год: квадрат 3 на 3 с целью в центре и 8 сферами вокруг, каждая сфера раскрывается в свои 9 клеток, есть вся карта 9 на 9. В клетке может быть привычка, цифра с графиком по неделям или счетчик за день с итогом за неделю. Похоже на карту целей Отани или мини-приложение для Телеграма.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -98,6 +98,7 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;min-height:44px;padd
   <div class="meta" id="cMeta"></div>
   <svg id="chart" role="img" aria-label="График по неделям"></svg>
   <div class="tip" id="tip"></div>
+  <div class="acts hide" id="cQuick"><button type="button" id="cMinus">−1 сегодня</button><button type="button" class="ok" id="cPlus">+1 сегодня</button></div>
   <ul class="list" id="cList"></ul>
   <div class="acts"><button type="button" id="cEdit">Настроить</button><button type="button" class="ok" data-close>Закрыть</button></div>
 </div></dialog>
@@ -108,7 +109,8 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;min-height:44px;padd
   <label class="chk"><input type="checkbox" id="eK"> Отслеживать цифрой и графиком</label>
   <div id="eNum">
     <div class="row"><label for="eUnit">Единица<small>₽, кг, ч, подписчики</small></label><input id="eUnit" maxlength="20"></div>
-    <div class="row"><label for="eTarget">Цель на конец года<small>можно пусто</small></label><input id="eTarget" type="number" step="any" inputmode="decimal"></div>
+    <div class="row"><label for="eMode">Как считать</label><select id="eMode"><option value="">последнее число (вес, доход)</option><option value="sum">сколько за день, итог за неделю</option></select></div>
+    <div class="row"><label for="eTarget" id="eTL">Цель на конец года<small>можно пусто</small></label><input id="eTarget" type="number" step="any" inputmode="decimal"></div>
     <div class="row"><label for="eDir">Хорошо, когда</label><select id="eDir"><option value="up">растет</option><option value="down">снижается</option></select></div>
   </div>
   <div class="acts"><button type="button" id="eClr">Очистить кубик</button><button type="button" data-close>Отмена</button><button class="ok" type="submit">Сохранить</button></div>
@@ -161,9 +163,13 @@ const fmt=v=>v==null||isNaN(v)?'-':Math.abs(v)>=100000?nf.format(Math.round(v/10
 const fdate=s=>pd(s).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
 const hasT=c=>c.t!=null&&c.t!=='';
 const id=(si,ci)=>si+'_'+ci;
+const isSum=c=>c.m==='sum';
+const wk=s=>{const d=pd(s),w=(d.getDay()+6)%7; d.setDate(d.getDate()-w); return ds(d)};
+const weekly=a=>{const m={}; for (const [d,v] of a){const w=wk(d); m[w]=(m[w]||0)+v} const tw=wk(today()); if (a.length&&!(tw in m)) m[tw]=0; return Object.keys(m).sort().map(w=>[w,m[w]])};
 const tracked=()=>cfg.spheres.flatMap((s,si)=>s.cells.map((c,ci)=>({c,si,ci,id:id(si,ci)})).filter(x=>x.c.k));
 
 function sample(c,k){
+  if (isSum(c)){ const out=[],d=pd(today()); for (let i=41;i>=0;i--){ const x=new Date(d); x.setDate(d.getDate()-i); const v=Math.max(0,Math.round(1.2+Math.sin(i*1.3+k)*1.6)); if (v) out.push([ds(x),v]); } return out; }
   const t=hasT(c)?+c.t:null; let a,b;
   if (t!=null&&c.d==='down'){ a=t===0?400000:t*1.2; b=t===0?-15000:-(a-t)/30; }
   else if (t!=null){ a=t*0.35; b=t*0.02; }
@@ -177,16 +183,27 @@ function sample(c,k){
 async function load(){
   const r=await store.get(['cfg']); let c=null;
   try{ c=JSON.parse(r.cfg) }catch(e){}
-  if (!c||c.v!==3){ c=fromParam()||SEED||blank(); cfg=norm(c); if (TG) await saveCfg(); } else cfg=norm(c);
+  if (!c||c.v!==3){ c=fromParam()||SEED||blank(); cfg=norm(c); if (TG) await saveCfg(); } else { cfg=norm(c); if (mergeSum()) await saveCfg(); }
   const tr=tracked(), v=await store.get(tr.map(x=>'e_'+x.id)); let any=false;
   for (const x of tr){ try{E[x.id]=JSON.parse(v['e_'+x.id])||[]}catch(e){E[x.id]=[]} if (E[x.id].length) any=true; }
   demo=!any&&!TG; if (demo) tr.forEach((x,k)=>E[x.id]=sample(x.c,k));
   render();
 }
+function mergeSum(){ // новые кубики-счетчики из ссылки добавляются один раз, даже если карта уже сохранена
+  const p=fromParam(); if (!p) return false; cfg.added=cfg.added||[]; let ch=false;
+  p.spheres.forEach((ps,i)=>{ const s=cfg.spheres.find(x=>x.name===ps.name)||cfg.spheres[i]; if (!s) return;
+    for (const pc of ps.cells||[]){ if (!isSum(pc)||!pc.n||cfg.added.includes(pc.n)) continue; cfg.added.push(pc.n); ch=true;
+      if (s.cells.some(c=>c.n===pc.n)) continue; const ei=s.cells.findIndex(c=>!c.n.trim()); if (ei>=0) s.cells[ei]={...emptyCell(),...pc}; } });
+  return ch;
+}
 const saveCfg=()=>store.set('cfg',JSON.stringify(cfg));
 const saveE=k=>store.set('e_'+k,JSON.stringify(E[k]||[]));
 
 function st(k,c){
+  if (isSum(c)){ const raw=(E[k]||[]).slice().sort((x,y)=>x[0]<y[0]?-1:1), a=weekly(raw), tw=wk(today());
+    const last=a.length?(a[a.length-1][0]===tw?a[a.length-1][1]:0):null, prev=a.length>1?a[a.length-2][1]:null;
+    const td=(raw.find(x=>x[0]===today())||[0,0])[1];
+    return {a,raw,last,prev,td,pct:hasT(c)&&last!=null?Math.max(0,Math.min(1,last/(+c.t||1))):null}; }
   const a=(E[k]||[]).slice().sort((x,y)=>x[0]<y[0]?-1:1);
   if (!a.length) return {a,last:null,prev:null,pct:null};
   const last=a[a.length-1][1], prev=a.length>1?a[a.length-2][1]:null, s0=a[0][1];
@@ -210,6 +227,9 @@ function cellHtml(si,ci){
   if (!c.n.trim()) return `<button class="c e" data-cell="${ci}">+ кубик</button>`;
   if (!c.k) return `<button class="c hab" data-cell="${ci}"><h3>${esc(c.n)}</h3></button>`;
   const q=st(k,c);
+  if (isSum(c)) return `<button class="c" data-cell="${ci}"><h3>${esc(c.n)}</h3><div class="v">${fmt(q.last??0)}</div><div class="u">${esc(c.u)} за неделю</div><div class="foot">
+    ${q.pct!=null?`<div class="bar"><i style="width:${Math.round(q.pct*100)}%"></i></div>`:''}
+    <div class="meta"><span>сегодня ${fmt(q.td)}</span>${chg(c,q)}</div>${spark(q.a)}</div></button>`;
   return `<button class="c" data-cell="${ci}"><h3>${esc(c.n)}</h3><div class="v">${fmt(q.last)}</div><div class="u">${esc(c.u)}</div><div class="foot">
     ${q.pct!=null?`<div class="bar"><i style="width:${Math.round(q.pct*100)}%"></i></div>`:''}
     <div class="meta"><span>${hasT(c)?'цель '+fmt(+c.t):''}</span>${chg(c,q)}</div>${spark(q.a)}</div></button>`;
@@ -261,14 +281,16 @@ $('fN').onsubmit=async e=>{ e.preventDefault(); const v=$('nName').value.trim();
 function openE(si,ci){
   edit={si,ci}; const c=cfg.spheres[si].cells[ci];
   $('eT').textContent=cfg.spheres[si].name+' · кубик';
-  $('eName').value=c.n; $('eK').checked=!!c.k; $('eUnit').value=c.u||''; $('eTarget').value=hasT(c)?c.t:''; $('eDir').value=c.d||'up';
+  $('eName').value=c.n; $('eK').checked=!!c.k; $('eUnit').value=c.u||''; $('eTarget').value=hasT(c)?c.t:''; $('eDir').value=c.d||'up'; $('eMode').value=c.m||''; tl();
   $('eNum').classList.toggle('hide',!c.k); $('eClr').classList.toggle('hide',!c.n);
   $('dE').showModal();
 }
+function tl(){ $('eTL').firstChild.textContent=$('eMode').value==='sum'?'Цель в неделю':'Цель на конец года'; }
+$('eMode').onchange=tl;
 $('eK').onchange=()=>$('eNum').classList.toggle('hide',!$('eK').checked);
 $('fE').onsubmit=async e=>{
   e.preventDefault(); const {si,ci}=edit, c=cfg.spheres[si].cells[ci], t=$('eTarget').value.replace(',','.');
-  Object.assign(c,{n:$('eName').value.trim(),k:$('eK').checked,u:$('eUnit').value.trim(),t:t===''?null:+t,d:$('eDir').value});
+  Object.assign(c,{n:$('eName').value.trim(),k:$('eK').checked,u:$('eUnit').value.trim(),t:t===''?null:+t,d:$('eDir').value,m:$('eMode').value||undefined});
   const k=id(si,ci); if (c.k&&!E[k]) E[k]=demo?sample(c,ci):[];
   await saveCfg(); $('dE').close(); $('dC').close(); render();
 };
@@ -283,12 +305,17 @@ function openC(si,ci){
   cur={si,ci,c:cfg.spheres[si].cells[ci],k:id(si,ci)};
   const q=st(cur.k,cur.c);
   $('cT').textContent=cur.c.n;
-  $('cMeta').innerHTML=`<span>сейчас ${fmt(q.last)} ${esc(cur.c.u)}</span><span>${hasT(cur.c)?'цель '+fmt(+cur.c.t):'без цели'}</span>`;
-  $('cList').innerHTML=q.a.slice().reverse().map(p=>`<li><span>${fdate(p[0])}</span><b>${fmt(p[1])}</b>${demo?'':`<button type="button" data-d="${esc(p[0])}">Удалить</button>`}</li>`).join('')||'<li>Записей пока нет</li>';
+  const S=isSum(cur.c); $('cQuick').classList.toggle('hide',!S||demo);
+  $('cMeta').innerHTML=S?`<span>эта неделя ${fmt(q.last??0)} · сегодня ${fmt(q.td)} ${esc(cur.c.u)}</span><span>${hasT(cur.c)?'цель '+fmt(+cur.c.t)+' в неделю':'без цели'}</span>`
+    :`<span>сейчас ${fmt(q.last)} ${esc(cur.c.u)}</span><span>${hasT(cur.c)?'цель '+fmt(+cur.c.t):'без цели'}</span>`;
+  $('cList').innerHTML=(S?q.raw:q.a).slice().reverse().map(p=>`<li><span>${fdate(p[0])}</span><b>${fmt(p[1])}</b>${demo?'':`<button type="button" data-d="${esc(p[0])}">Удалить</button>`}</li>`).join('')||'<li>Записей пока нет</li>';
   $('tip').textContent='Проведи пальцем по графику';
   if (!$('dC').open) $('dC').showModal(); draw();
 }
 $('cEdit').onclick=()=>openE(cur.si,cur.ci);
+async function bump(n){ const k=cur.k,d=today(),{si,ci}=cur; E[k]=E[k]||[]; const e=E[k].find(x=>x[0]===d);
+  if (e) e[1]=Math.max(0,e[1]+n); else if (n>0) E[k].push([d,n]); E[k]=E[k].filter(x=>x[1]>0); await saveE(k); openC(si,ci); render(); }
+$('cPlus').onclick=()=>bump(1); $('cMinus').onclick=()=>bump(-1);
 $('cList').onclick=async e=>{
   const b=e.target.closest('button[data-d]'); if (!b) return;
   const k=cur.k, old=E[k].slice(), {si,ci}=cur;
@@ -319,7 +346,7 @@ svg.addEventListener('pointermove',e=>{
   let best=a[0],bd=1e9; for (const p of a){const d=Math.abs(svg._X(pd(p[0]).getTime())-x); if (d<bd){bd=d;best=p}}
   const cx=svg._X(pd(best[0]).getTime()), cy=svg._Y(best[1]);
   $('hov').innerHTML=`<line x1="${cx}" x2="${cx}" y1="${svg._T}" y2="${svg._H-svg._B}" stroke="var(--mut)"/><circle cx="${cx}" cy="${cy}" r="5" fill="var(--acc)" stroke="var(--bg)" stroke-width="2"/>`;
-  $('tip').innerHTML=`${fdate(best[0])}: <b>${fmt(best[1])} ${esc(cur.c.u)}</b>`;
+  $('tip').innerHTML=`${isSum(cur.c)?'неделя с '+fdate(best[0]):fdate(best[0])}: <b>${fmt(best[1])} ${esc(cur.c.u)}</b>`;
 });
 
 // неделя
@@ -329,7 +356,7 @@ $('addW').onclick=()=>{
     const rows=s.cells.map((c,ci)=>({c,k:id(si,ci)})).filter(x=>x.c.k&&x.c.n.trim());
     if (!rows.length) return '';
     return `<h4>${esc(s.name)}</h4>`+rows.map(x=>{const q=demo?{last:null}:st(x.k,x.c);
-      return `<div class="row"><label for="w_${x.k}">${esc(x.c.n)}<small>${esc(x.c.u)}${q.last!=null?' · было '+fmt(q.last):''}</small></label><input id="w_${x.k}" type="number" step="any" inputmode="decimal"></div>`}).join('');
+      return `<div class="row"><label for="w_${x.k}">${esc(x.c.n)}<small>${isSum(x.c)?esc(x.c.u)+' за этот день':esc(x.c.u)+(q.last!=null?' · было '+fmt(q.last):'')}</small></label><input id="w_${x.k}" type="number" step="any" inputmode="decimal"></div>`}).join('');
   }).join('')||'<p class="note">Сначала отметь в кубиках, что отслеживать цифрой</p>';
   $('dW').showModal();
 };
