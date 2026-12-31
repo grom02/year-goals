@@ -71,6 +71,11 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;min-height:44px;padd
 .list button{border:0;background:none;color:var(--mut);min-height:40px;padding:0 8px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 16px;display:flex;gap:10px;align-items:center;z-index:9}
 .toast button{background:none;border:0;color:inherit;text-decoration:underline;min-height:36px}
+.pl{list-style:none;margin:8px 0 0;padding:0}
+.pl li{border-bottom:1px solid var(--line)}
+.pl label{display:flex;gap:12px;align-items:center;min-height:48px;font-size:15px;cursor:pointer}
+.pl input{width:22px;min-height:22px;flex:none;accent-color:var(--acc)}
+.pl li.done span{color:var(--mut);text-decoration:line-through}
 .hide{display:none!important}
 @media (prefers-reduced-motion:no-preference){.zoom{animation:z .22s ease-out}@keyframes z{from{transform:scale(.92);opacity:.4}to{transform:none;opacity:1}}}
 </style>
@@ -116,6 +121,13 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;min-height:44px;padd
   <div class="acts"><button type="button" id="eClr">Очистить кубик</button><button type="button" data-close>Отмена</button><button class="ok" type="submit">Сохранить</button></div>
 </form></dialog>
 
+<dialog id="dP"><div class="dlg">
+  <h2 id="pT"></h2>
+  <div class="meta" id="pMeta"></div>
+  <div id="pBody"></div>
+  <div class="acts"><button type="button" id="pBack" class="hide">← Все куски</button><button type="button" id="pEd" class="hide">Изменить</button><button type="button" class="ok" data-close>Закрыть</button></div>
+</div></dialog>
+
 <dialog id="dN"><form class="dlg" id="fN">
   <h2 id="nT"></h2>
   <div class="row w"><label for="nName">Название</label><textarea id="nName" rows="2" maxlength="60" required></textarea></div>
@@ -139,10 +151,12 @@ function norm(c){ // приводим к 8 сферам по 8 кубиков
   for (const s of c.spheres){ s.cells=(s.cells||[]).slice(0,8); while (s.cells.length<8) s.cells.push(emptyCell()); }
   return c;
 }
-function fromParam(){
-  try{ const s=new URLSearchParams(location.search).get('s'); if(!s) return null;
-    const j=JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
-    return j&&Array.isArray(j.spheres)?j:null; }catch(e){ return null }
+async function fromParam(){ // ?s=base64 или ?s=~base64 (сжато deflate)
+  try{ let s=new URLSearchParams(location.search).get('s'); if(!s) return null;
+    const z=s[0]==='~'; if (z) s=s.slice(1);
+    const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')), u=Uint8Array.from(b,ch=>ch.charCodeAt(0));
+    const t=z?await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text():new TextDecoder().decode(u);
+    const j=JSON.parse(t); return j&&Array.isArray(j.spheres)?j:null; }catch(e){ return null }
 }
 const store={
   get(keys){return new Promise(res=>{ if (TG&&TG.CloudStorage) TG.CloudStorage.getItems(keys,(e,v)=>res(e?{}:v||{}));
@@ -151,7 +165,7 @@ const store={
     else { try{localStorage.setItem('c27_'+k,v)}catch(e){} res(); } })}
 };
 
-let cfg, E={}, demo=false, view='9', open=-1, cur=null, undo=null, edit=null;
+let cfg, E={}, P={}, pc=null, demo=false, view='9', open=-1, cur=null, undo=null, edit=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -164,6 +178,7 @@ const fdate=s=>pd(s).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
 const hasT=c=>c.t!=null&&c.t!=='';
 const id=(si,ci)=>si+'_'+ci;
 const isSum=c=>c.m==='sum';
+const isPlan=c=>c.m==='plan';
 const wk=s=>{const d=pd(s),w=(d.getDay()+6)%7; d.setDate(d.getDate()-w); return ds(d)};
 const weekly=a=>{const m={}; for (const [d,v] of a){const w=wk(d); m[w]=(m[w]||0)+v} const tw=wk(today()); if (a.length&&!(tw in m)) m[tw]=0; return Object.keys(m).sort().map(w=>[w,m[w]])};
 const tracked=()=>cfg.spheres.flatMap((s,si)=>s.cells.map((c,ci)=>({c,si,ci,id:id(si,ci)})).filter(x=>x.c.k));
@@ -183,20 +198,43 @@ function sample(c,k){
 async function load(){
   const r=await store.get(['cfg']); let c=null;
   try{ c=JSON.parse(r.cfg) }catch(e){}
-  if (!c||c.v!==3){ c=fromParam()||SEED||blank(); cfg=norm(c); if (TG) await saveCfg(); } else { cfg=norm(c); if (mergeSum()) await saveCfg(); }
+  const par=await fromParam(); let fresh=false;
+  if (!c||c.v!==3){ c=par?JSON.parse(JSON.stringify(par)):(SEED||blank()); cfg=norm(c); fresh=true; } else cfg=norm(c);
+  let ch=await takePlans(); if (!fresh){ if (mergeSum(par)) ch=true; if (await mergePlan(par)) ch=true; }
+  if ((fresh&&TG)||ch) await saveCfg();
+  const pk=[]; cfg.spheres.forEach((s,si)=>s.cells.forEach((x,ci)=>{ if (isPlan(x)) pk.push(id(si,ci)); }));
+  if (pk.length){ const pv=await store.get(pk.map(k=>'pl_'+k)); for (const k of pk){ try{P[k]=JSON.parse(pv['pl_'+k])||{c:[]}}catch(e){P[k]={c:[]}} } }
   const tr=tracked(), v=await store.get(tr.map(x=>'e_'+x.id)); let any=false;
   for (const x of tr){ try{E[x.id]=JSON.parse(v['e_'+x.id])||[]}catch(e){E[x.id]=[]} if (E[x.id].length) any=true; }
   demo=!any&&!TG; if (demo) tr.forEach((x,k)=>E[x.id]=sample(x.c,k));
   render();
 }
-function mergeSum(){ // новые кубики-счетчики из ссылки добавляются один раз, даже если карта уже сохранена
-  const p=fromParam(); if (!p) return false; cfg.added=cfg.added||[]; let ch=false;
+function mergeSum(p){ // новые кубики-счетчики из ссылки добавляются один раз, даже если карта уже сохранена
+  if (!p) return false; cfg.added=cfg.added||[]; let ch=false;
   p.spheres.forEach((ps,i)=>{ const s=cfg.spheres.find(x=>x.name===ps.name)||cfg.spheres[i]; if (!s) return;
     for (const pc of ps.cells||[]){ if (!isSum(pc)||!pc.n||cfg.added.includes(pc.n)) continue; cfg.added.push(pc.n); ch=true;
       if (s.cells.some(c=>c.n===pc.n)) continue; const ei=s.cells.findIndex(c=>!c.n.trim()); if (ei>=0) s.cells[ei]={...emptyCell(),...pc}; } });
   return ch;
 }
+async function takePlans(){ // список дел кубика-плана хранится отдельно (лимит 4096 знаков на ключ)
+  let ch=false; cfg.added=cfg.added||[];
+  for (const [si,s] of cfg.spheres.entries()) for (const [ci,c] of s.cells.entries()){
+    if (!c.p) continue; const key='pl_'+id(si,ci), ex=await store.get([key]);
+    if (!ex[key]) await store.set(key,JSON.stringify(c.p)); delete c.p; delete c.r; if (!cfg.added.includes('plan:'+c.n)) cfg.added.push('plan:'+c.n); ch=true; }
+  return ch;
+}
+async function mergePlan(p){ // новый кубик-план из ссылки добавляется один раз; r - какой кубик он заменяет
+  if (!p) return false; cfg.added=cfg.added||[]; let ch=false;
+  for (const [i,ps] of p.spheres.entries()){ const s=cfg.spheres.find(x=>x.name===ps.name)||cfg.spheres[i]; if (!s) continue;
+    for (const c of ps.cells||[]){ if (!isPlan(c)||!c.p||cfg.added.includes('plan:'+c.n)) continue; cfg.added.push('plan:'+c.n); ch=true;
+      if (s.cells.some(x=>x.n===c.n)) continue; let ei=c.r?s.cells.findIndex(x=>x.n===c.r):-1; if (ei<0) ei=s.cells.findIndex(x=>!x.n.trim()); if (ei<0) continue;
+      const key='pl_'+id(cfg.spheres.indexOf(s),ei), ex=await store.get([key]); if (!ex[key]) await store.set(key,JSON.stringify(c.p));
+      s.cells[ei]={...emptyCell(),n:c.n,m:'plan'}; } }
+  return ch;
+}
 const saveCfg=()=>store.set('cfg',JSON.stringify(cfg));
+const savePlan=k=>store.set('pl_'+k,JSON.stringify(P[k]||{c:[]}));
+function pcnt(k){ let t=0,d=0; for (const g of (P[k]&&P[k].c)||[]) if (g) for (const x of g.i){ t++; if (x[1]) d++; } return {t,d}; }
 const saveE=k=>store.set('e_'+k,JSON.stringify(E[k]||[]));
 
 function st(k,c){
@@ -225,6 +263,7 @@ function sphereSum(si){
 function cellHtml(si,ci){
   const c=cfg.spheres[si].cells[ci], k=id(si,ci);
   if (!c.n.trim()) return `<button class="c e" data-cell="${ci}">+ кубик</button>`;
+  if (isPlan(c)){ const q=pcnt(k); return `<button class="c" data-cell="${ci}"><h3>${esc(c.n)}</h3><div class="v">${q.d}</div><div class="u">из ${q.t} дел</div><div class="foot"><div class="bar"><i style="width:${q.t?Math.round(q.d/q.t*100):0}%"></i></div></div></button>`; }
   if (!c.k) return `<button class="c hab" data-cell="${ci}"><h3>${esc(c.n)}</h3></button>`;
   const q=st(k,c);
   if (isSum(c)) return `<button class="c" data-cell="${ci}"><h3>${esc(c.n)}</h3><div class="v">${fmt(q.last??0)}</div><div class="u">${esc(c.u)} за неделю</div><div class="foot">
@@ -243,7 +282,7 @@ function render(){
     const blk=b=>{
       if (b===4){ const it=cfg.spheres.map(s=>`<i class="x">${esc(s.name)}</i>`); it.splice(4,0,`<i class="x">${esc(cfg.goal)}</i>`); return `<div class="blk mid">${it.join('')}</div>`; }
       const si=b<4?b:b-1, s=cfg.spheres[si];
-      const it=s.cells.map((c,ci)=>{ if (!c.k) return `<i>${esc(c.n)}</i>`; const q=st(id(si,ci),c); return `<i class="k">${esc(c.n)}<b>${fmt(q.last)}</b></i>`; });
+      const it=s.cells.map((c,ci)=>{ if (isPlan(c)){ const q=pcnt(id(si,ci)); return `<i class="k">${esc(c.n)}<b>${q.d}/${q.t}</b></i>`; } if (!c.k) return `<i>${esc(c.n)}</i>`; const q=st(id(si,ci),c); return `<i class="k">${esc(c.n)}<b>${fmt(q.last)}</b></i>`; });
       it.splice(4,0,`<i class="x">${esc(s.name)}</i>`);
       return `<button class="blk" data-open="${si}" aria-label="${esc(s.name)}">${it.join('')}</button>`;
     };
@@ -269,6 +308,7 @@ $('view').onclick=e=>{
   if (e.target.closest('#sname')) return openN('Сфера',cfg.spheres[open].name,v=>{cfg.spheres[open].name=v});
   const c=e.target.closest('[data-cell]'); if (!c) return;
   const ci=+c.dataset.cell, cell=cfg.spheres[open].cells[ci];
+  if (isPlan(cell)) return openP(open,ci);
   if (cell.k&&cell.n.trim()) openC(open,ci); else openE(open,ci);
 };
 
@@ -299,6 +339,35 @@ $('eClr').onclick=async()=>{
   cfg.spheres[si].cells[ci]=emptyCell(); await saveCfg(); $('dE').close(); render();
   toast('Кубик очищен',async()=>{cfg.spheres[si].cells[ci]=old; await saveCfg(); render();});
 };
+
+// кубик-план: 8 кусков по 8 дел с галочками (как мандала-чарт для одной цели)
+function openP(si,ci){ pc={si,ci,k:id(si,ci),j:-1,ed:false}; drawP(); if (!$('dP').open) $('dP').showModal(); }
+function drawP(){
+  const c=cfg.spheres[pc.si].cells[pc.ci], p=P[pc.k]||(P[pc.k]={c:[]}), q=pcnt(pc.k);
+  $('pBack').classList.toggle('hide',pc.j<0); $('pEd').classList.toggle('hide',pc.j<0); $('pEd').textContent=pc.ed?'Готово':'Изменить';
+  if (pc.j<0){
+    $('pT').textContent=c.n; $('pMeta').innerHTML=`<span>сделано ${q.d} из ${q.t}</span><span>по одному делу за раз</span>`;
+    const it=Array.from({length:8},(_,j)=>{ const g=p.c[j]; if (!g) return `<button type="button" class="c e" data-j="${j}">+ кусок</button>`;
+      const d=g.i.filter(x=>x[1]).length; return `<button type="button" class="c" data-j="${j}"><h3>${esc(g.n)}</h3><div class="foot"><div class="bar"><i style="width:${g.i.length?Math.round(d/g.i.length*100):0}%"></i></div><div class="u">${d} из ${g.i.length}</div></div></button>`; });
+    it.splice(4,0,`<button type="button" class="ctr" id="pName"><b>${esc(c.n)}</b><span>${q.d} из ${q.t}</span></button>`);
+    $('pBody').innerHTML=`<div class="g3">${it.join('')}</div>`; return;
+  }
+  const g=p.c[pc.j]||(p.c[pc.j]={n:'Новый кусок',i:[]}), d=g.i.filter(x=>x[1]).length;
+  $('pT').textContent=g.n; $('pMeta').innerHTML=`<span>сделано ${d} из ${g.i.length}</span><span>${esc(c.n)}</span>`;
+  $('pBody').innerHTML=pc.ed
+    ?`<div class="row w"><label for="pN">Название куска</label><input id="pN" maxlength="40" value="${esc(g.n)}"></div><div class="row w"><label for="pI">Дела<small>каждое с новой строки, до 8</small></label><textarea id="pI" rows="9">${esc(g.i.map(x=>x[0]).join('\n'))}</textarea></div>`
+    :`<ul class="pl">${g.i.map((x,n)=>`<li class="${x[1]?'done':''}"><label><input type="checkbox" data-n="${n}"${x[1]?' checked':''}><span>${esc(x[0])}</span></label></li>`).join('')||'<li class="note">Пока пусто - нажми «Изменить»</li>'}</ul>`;
+}
+async function saveEd(){ if (!$('pI')) return; const g=P[pc.k].c[pc.j], old=new Map(g.i.map(x=>[x[0],x[1]]));
+  g.n=$('pN').value.trim()||g.n; g.i=$('pI').value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,8).map(x=>[x,old.get(x)||0]); await savePlan(pc.k); render(); }
+$('pBody').onclick=e=>{
+  const b=e.target.closest('[data-j]'); if (b){ pc.j=+b.dataset.j; pc.ed=!P[pc.k].c[pc.j]; drawP(); return; }
+  if (e.target.closest('#pName')){ const c=cfg.spheres[pc.si].cells[pc.ci]; openN('Название',c.n,v=>{c.n=v; setTimeout(drawP)}); }
+};
+$('pBody').onchange=async e=>{ const x=e.target.closest('input[data-n]'); if (!x) return; P[pc.k].c[pc.j].i[+x.dataset.n][1]=x.checked?1:0; await savePlan(pc.k); drawP(); render(); };
+$('pBack').onclick=async()=>{ if (pc.ed) await saveEd(); pc.j=-1; pc.ed=false; drawP(); };
+$('pEd').onclick=async()=>{ if (pc.ed) await saveEd(); pc.ed=!pc.ed; drawP(); };
+$('dP').addEventListener('close',async()=>{ if (pc&&pc.ed){ await saveEd(); pc.ed=false; } });
 
 // кубик с цифрой: график
 function openC(si,ci){
