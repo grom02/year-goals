@@ -218,6 +218,7 @@ async function load(){
   const tr=tracked(), v=await store.get(tr.map(x=>'e_'+x.id)); let any=false;
   for (const x of tr){ try{E[x.id]=JSON.parse(v['e_'+x.id])||[]}catch(e){E[x.id]=[]} if (E[x.id].length) any=true; }
   demo=!any&&!TG; if (demo) tr.forEach((x,k)=>E[x.id]=sample(x.c,k));
+  render();
   await loadYear();
   render();
 }
@@ -245,14 +246,20 @@ async function mergePlan(p){ // новый кубик-план из ссылки
   return ch;
 }
 const saveCfg=()=>store.set('cfg',JSON.stringify(cfg));
-async function loadYear(){ // вкладка «Мой год»: данные из ?y=~..., хранятся кусками (лимит 4096 знаков на ключ)
-  const py=await fromParam('y',j=>j&&Array.isArray(j.sec)); const n=await store.get(['yr_n']); let old='';
-  const cnt=+n.yr_n||0; if (cnt){ const ks=Array.from({length:cnt},(_,i)=>'yr_'+i), v=await store.get(ks); old=ks.map(k=>v[k]||'').join(''); }
-  if (py){ const t=JSON.stringify(py); if (t!==old){ const parts=t.match(/[\s\S]{1,3500}/g)||[]; for (const [i,x] of parts.entries()) await store.set('yr_'+i,x); await store.set('yr_n',String(parts.length)); } Y=py; }
-  else if (old){ try{ Y=JSON.parse(old) }catch(e){ Y=null } }
+async function loadYear(){ // вкладка «Мой год»: данные из ?y=~..., хранятся кусками; никогда не мешает показать кубики
+  try{
+    const py=await fromParam('y',j=>j&&Array.isArray(j.sec));
+    if (py){ Y=py; saveYear(JSON.stringify(py)); }
+    else { const n=await tmo(store.get(['yr_n']),4000,{}); const cnt=+n.yr_n||0;
+      if (cnt){ const ks=Array.from({length:cnt},(_,i)=>'yr_'+i), v=await tmo(store.get(ks),4000,{}); try{ Y=JSON.parse(ks.map(k=>v[k]||'').join('')) }catch(e){ Y=null } } }
+  }catch(e){ Y=null }
   $('vY').classList.toggle('hide',!Y);
   if (Y&&new URLSearchParams(location.search).get('tab')==='y') view='y';
 }
+const tmo=(p,ms,d)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(d),ms))]);
+async function saveYear(t){ try{ const parts=t.match(/[\s\S]{1,1000}/g)||[];
+  for (const [i,x] of parts.entries()) await tmo(store.set('yr_'+i,x),4000);
+  await tmo(store.set('yr_n',String(parts.length)),4000); }catch(e){} }
 function yCard(c,now){ const k='yk-'+(c.mark||'plus');
   return `<section class="yc ${k}${now?' now':''}"><div class="yh"><span>${esc(c.head)}</span>${now?'<em>сейчас</em>':''}</div>${c.title?`<h3>${esc(c.title)}</h3>`:''}${(c.lines||[]).map(l=>`<div class="yl"><b>${esc(l[0])}</b><span>${esc(l[1])}</span></div>`).join('')}</section>`; }
 function renderYear(){ const t=today(); let h=`<p class="ysub" style="margin-top:12px">${esc(Y.sub||'')}</p><div class="ylg"><span><i style="background:#4f7fa8"></i>плюс</span><span><i style="background:#b07f1f"></i>пик</span><span><i style="background:#a8463f"></i>беречься</span><span><i style="background:#5f8a6a"></i>тише</span></div>`;
