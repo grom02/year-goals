@@ -76,6 +76,17 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;min-height:44px;padd
 .pl label{display:flex;gap:12px;align-items:center;min-height:48px;font-size:15px;cursor:pointer}
 .pl input{width:22px;min-height:22px;flex:none;accent-color:var(--acc)}
 .pl li.done span{color:var(--mut);text-decoration:line-through}
+.yc{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--mk,var(--acc));border-radius:16px;padding:12px 14px 6px;margin:10px 0}
+.yc.now{box-shadow:0 0 0 2px var(--mk,var(--acc))}
+.yc .yh{font-weight:600;color:var(--mk,var(--acc));font-size:15px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.yc .yh em{font-style:normal;font-size:12px;background:var(--mk,var(--acc));color:#fff;border-radius:8px;padding:1px 8px}
+.yc h3{margin:2px 0 6px;font:600 22px/1.15 "Cormorant Garamond",Georgia,serif}
+.yl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:2px 10px;padding:5px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.35}
+.yl b{color:var(--mk,var(--acc));font-size:13px;font-weight:600;padding-top:1px;overflow-wrap:anywhere}
+.ys{font:600 26px/1.1 "Cormorant Garamond",Georgia,serif;margin:22px 0 2px}
+.ysub{font-size:13px;color:var(--mut);margin:0 0 4px}
+.ylg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:8px 0}.ylg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.yk-plus{--mk:light-dark(#4f7fa8,#8db8dc)}.yk-peak{--mk:light-dark(#b07f1f,#e0b860)}.yk-care{--mk:light-dark(#a8463f,#ee8f86)}.yk-rest{--mk:light-dark(#5f8a6a,#9cc9a8)}
 .hide{display:none!important}
 @media (prefers-reduced-motion:no-preference){.zoom{animation:z .22s ease-out}@keyframes z{from{transform:scale(.92);opacity:.4}to{transform:none;opacity:1}}}
 </style>
@@ -83,7 +94,7 @@ input,select,textarea{font:16px Inter,sans-serif;width:100%;min-height:44px;padd
 <body>
 <div class="wrap">
 <div class="top"><h1>Цели 2027</h1>
-  <div class="seg" role="group" aria-label="Вид"><button type="button" id="v9" aria-pressed="true">9 кубиков</button><button type="button" id="v81" aria-pressed="false">Вся карта</button></div></div>
+  <div class="seg" role="group" aria-label="Вид"><button type="button" id="v9" aria-pressed="true">9 кубиков</button><button type="button" id="v81" aria-pressed="false">Вся карта</button><button type="button" id="vY" aria-pressed="false" class="hide">Мой год</button></div></div>
 <button class="main" id="addW">Внести цифры за неделю</button>
 <p class="note hide" id="demo">Цифры в графиках сейчас пример, чтобы видно было, как выглядит. Внесешь свои - пример исчезнет</p>
 <div class="crumb hide" id="crumb"><button type="button" id="back">← Все сферы</button></div>
@@ -151,12 +162,12 @@ function norm(c){ // приводим к 8 сферам по 8 кубиков
   for (const s of c.spheres){ s.cells=(s.cells||[]).slice(0,8); while (s.cells.length<8) s.cells.push(emptyCell()); }
   return c;
 }
-async function fromParam(){ // ?s=base64 или ?s=~base64 (сжато deflate)
-  try{ let s=new URLSearchParams(location.search).get('s'); if(!s) return null;
+async function fromParam(key='s',ok=j=>j&&Array.isArray(j.spheres)){ // ?s=base64 или ?s=~base64 (сжато deflate)
+  try{ let s=new URLSearchParams(location.search).get(key); if(!s) return null;
     const z=s[0]==='~'; if (z) s=s.slice(1);
     const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')), u=Uint8Array.from(b,ch=>ch.charCodeAt(0));
     const t=z?await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text():new TextDecoder().decode(u);
-    const j=JSON.parse(t); return j&&Array.isArray(j.spheres)?j:null; }catch(e){ return null }
+    const j=JSON.parse(t); return ok(j)?j:null; }catch(e){ return null }
 }
 const store={
   get(keys){return new Promise(res=>{ if (TG&&TG.CloudStorage) TG.CloudStorage.getItems(keys,(e,v)=>res(e?{}:v||{}));
@@ -165,7 +176,7 @@ const store={
     else { try{localStorage.setItem('c27_'+k,v)}catch(e){} res(); } })}
 };
 
-let cfg, E={}, P={}, pc=null, demo=false, view='9', open=-1, cur=null, undo=null, edit=null;
+let Y=null, cfg, E={}, P={}, pc=null, demo=false, view='9', open=-1, cur=null, undo=null, edit=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -207,6 +218,7 @@ async function load(){
   const tr=tracked(), v=await store.get(tr.map(x=>'e_'+x.id)); let any=false;
   for (const x of tr){ try{E[x.id]=JSON.parse(v['e_'+x.id])||[]}catch(e){E[x.id]=[]} if (E[x.id].length) any=true; }
   demo=!any&&!TG; if (demo) tr.forEach((x,k)=>E[x.id]=sample(x.c,k));
+  await loadYear();
   render();
 }
 function mergeSum(p){ // новые кубики-счетчики из ссылки добавляются один раз, даже если карта уже сохранена
@@ -233,6 +245,21 @@ async function mergePlan(p){ // новый кубик-план из ссылки
   return ch;
 }
 const saveCfg=()=>store.set('cfg',JSON.stringify(cfg));
+async function loadYear(){ // вкладка «Мой год»: данные из ?y=~..., хранятся кусками (лимит 4096 знаков на ключ)
+  const py=await fromParam('y',j=>j&&Array.isArray(j.sec)); const n=await store.get(['yr_n']); let old='';
+  const cnt=+n.yr_n||0; if (cnt){ const ks=Array.from({length:cnt},(_,i)=>'yr_'+i), v=await store.get(ks); old=ks.map(k=>v[k]||'').join(''); }
+  if (py){ const t=JSON.stringify(py); if (t!==old){ const parts=t.match(/[\s\S]{1,3500}/g)||[]; for (const [i,x] of parts.entries()) await store.set('yr_'+i,x); await store.set('yr_n',String(parts.length)); } Y=py; }
+  else if (old){ try{ Y=JSON.parse(old) }catch(e){ Y=null } }
+  $('vY').classList.toggle('hide',!Y);
+  if (Y&&new URLSearchParams(location.search).get('tab')==='y') view='y';
+}
+function yCard(c,now){ const k='yk-'+(c.mark||'plus');
+  return `<section class="yc ${k}${now?' now':''}"><div class="yh"><span>${esc(c.head)}</span>${now?'<em>сейчас</em>':''}</div>${c.title?`<h3>${esc(c.title)}</h3>`:''}${(c.lines||[]).map(l=>`<div class="yl"><b>${esc(l[0])}</b><span>${esc(l[1])}</span></div>`).join('')}</section>`; }
+function renderYear(){ const t=today(); let h=`<p class="ysub" style="margin-top:12px">${esc(Y.sub||'')}</p><div class="ylg"><span><i style="background:#4f7fa8"></i>плюс</span><span><i style="background:#b07f1f"></i>пик</span><span><i style="background:#a8463f"></i>беречься</span><span><i style="background:#5f8a6a"></i>тише</span></div>`;
+  const all=Y.sec.flatMap(s=>s.cards), cur=all.find(c=>c.from&&c.from<=t&&t<=c.to);
+  for (const s of Y.sec){ const cards=s.h==='Сейчас'?(cur?[cur]:[]):s.cards; if (!cards.length) continue;
+    h+=`<h2 class="ys">${esc(s.h)}</h2>${s.sub?`<p class="ysub">${esc(s.sub)}</p>`:''}`+cards.map(c=>yCard(c,s.h!=='Сейчас'&&c===cur)).join(''); }
+  return `<div class="zoom">${h}</div>`; }
 const savePlan=k=>store.set('pl_'+k,JSON.stringify(P[k]||{c:[]}));
 function pcnt(k){ let t=0,d=0; for (const g of (P[k]&&P[k].c)||[]) if (g) for (const x of g.i){ t++; if (x[1]) d++; } return {t,d}; }
 const saveE=k=>store.set('e_'+k,JSON.stringify(E[k]||[]));
@@ -274,11 +301,13 @@ function cellHtml(si,ci){
     <div class="meta"><span>${hasT(c)?'цель '+fmt(+c.t):''}</span>${chg(c,q)}</div>${spark(q.a)}</div></button>`;
 }
 function render(){
-  $('demo').classList.toggle('hide',!demo);
-  $('v9').setAttribute('aria-pressed',view==='9'); $('v81').setAttribute('aria-pressed',view==='81');
+  $('demo').classList.toggle('hide',!demo||view==='y');
+  $('v9').setAttribute('aria-pressed',view==='9'); $('v81').setAttribute('aria-pressed',view==='81'); $('vY').setAttribute('aria-pressed',view==='y');
+  $('addW').classList.toggle('hide',view==='y');
   $('crumb').classList.toggle('hide',!(view==='9'&&open>=0));
   let h='';
-  if (view==='81'){
+  if (view==='y'&&Y){ h=renderYear(); }
+  else if (view==='81'){
     const blk=b=>{
       if (b===4){ const it=cfg.spheres.map(s=>`<i class="x">${esc(s.name)}</i>`); it.splice(4,0,`<i class="x">${esc(cfg.goal)}</i>`); return `<div class="blk mid">${it.join('')}</div>`; }
       const si=b<4?b:b-1, s=cfg.spheres[si];
@@ -301,6 +330,7 @@ function render(){
 
 $('v9').onclick=()=>{view='9';open=-1;render()};
 $('v81').onclick=()=>{view='81';render()};
+$('vY').onclick=()=>{view='y';open=-1;render();scrollTo({top:0})};
 $('back').onclick=()=>{open=-1;render()};
 $('view').onclick=e=>{
   const o=e.target.closest('[data-open]'); if (o){ view='9'; open=+o.dataset.open; render(); scrollTo({top:0}); return; }
